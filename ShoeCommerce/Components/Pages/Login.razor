@@ -19,6 +19,10 @@
                 <a href="@FreshLoginUrl" data-enhance-nav="false" class="alert-link">Tải biểu mẫu mới</a> rồi thử lại.
             </div>
         }
+        else if (!string.IsNullOrEmpty(noticeMessage))
+        {
+            <div class="alert alert-success py-2 px-3 small rounded-3 mb-3" role="status">@noticeMessage</div>
+        }
         else if (!string.IsNullOrEmpty(errorMessage))
         {
             <div class="alert alert-danger py-2 px-3 small rounded-3 mb-3">
@@ -72,6 +76,8 @@
     public string? errorMessage { get; set; }
     [SupplyParameterFromQuery(Name = "formError")]
     public string? FormError { get; set; }
+    [SupplyParameterFromQuery(Name = "notice")]
+    public string? noticeMessage { get; set; }
 
     private string FreshLoginUrl =>
         $"/login?returnUrl={Uri.EscapeDataString(SessionSecurity.LocalReturnUrl(ReturnUrl))}";

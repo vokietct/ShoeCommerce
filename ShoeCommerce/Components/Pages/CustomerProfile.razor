@@ -86,12 +86,12 @@
 
                     <div class="mb-3">
                         <label class="form-label small fw-semibold text-secondary">Mật khẩu mới (ít nhất 8 ký tự)</label>
-                        <input type="password" class="form-control" @bind="newPassword" />
+                        <input type="password" class="form-control" maxlength="72" @bind="newPassword" />
                     </div>
 
                     <div class="mb-4">
                         <label class="form-label small fw-semibold text-secondary">Xác nhận mật khẩu mới</label>
-                        <input type="password" class="form-control" @bind="confirmPassword" />
+                        <input type="password" class="form-control" maxlength="72" @bind="confirmPassword" />
                     </div>
 
                     <button class="btn btn-outline-dark btn-sm rounded-pill px-4 fw-semibold w-100" @onclick="ChangePassword" disabled="@isChangingPassword">
@@ -156,10 +156,10 @@
             return;
         }
 
-        if (newPassword.Length < 8)
+        if (newPassword.Length < 8 || newPassword.Length > 72)
         {
             passwordSuccess = false;
-            passwordMessage = "Mật khẩu mới phải có tối thiểu 8 ký tự.";
+            passwordMessage = "Mật khẩu mới phải có từ 8 đến 72 ký tự.";
             return;
         }
 
@@ -182,7 +182,8 @@
             oldPassword = "";
             newPassword = "";
             confirmPassword = "";
-            Navigation.NavigateTo("/login", forceLoad: true);
+            var notice = Uri.EscapeDataString("Đổi mật khẩu thành công. Vui lòng đăng nhập lại bằng mật khẩu mới.");
+            Navigation.NavigateTo($"/login?notice={notice}", forceLoad: true);
         }
     }
 }

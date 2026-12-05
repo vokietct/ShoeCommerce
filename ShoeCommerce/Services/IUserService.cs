@@ -22,6 +22,7 @@ public interface IUserService
     Task<CustomerDetailDto?> GetCustomerDetailAsync(int customerId);
     Task<(bool Success, string Message, int? CustomerId)> CreateCustomerByAdminAsync(string fullName, string email, string phone, string password);
     Task<(bool Success, string Message)> UpdateCustomerByAdminAsync(int customerId, string fullName, string phone);
+    Task<(bool Success, string Message)> ResetCustomerPasswordAsync(int customerId);
     Task<(bool Success, string Message)> DeleteCustomerAsync(int customerId);
 
     // Customer Address Book

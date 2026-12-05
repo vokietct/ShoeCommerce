@@ -275,6 +275,12 @@
                         <label class="form-label small fw-semibold">Số điện thoại <span class="text-danger">*</span></label>
                         <input type="text" class="form-control" placeholder="0901234567" @bind="formPhone" />
                     </div>
+                    @if (isEditing && AuthService.IsAdmin && !string.IsNullOrEmpty(resetPasswordMessage))
+                    {
+                        <div class="alert @(resetPasswordSuccess ? "alert-success" : "alert-danger") py-2 small" role="status">
+                            @resetPasswordMessage
+                        </div>
+                    }
                     @if (!isEditing)
                     {
                         <div class="mb-3">
@@ -285,6 +291,17 @@
                 </div>
                 <div class="modal-footer border-top">
                     <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" @onclick="() => showModal = false">Hủy</button>
+                    @if (isEditing && AuthService.IsAdmin)
+                    {
+                        <button type="button" class="btn btn-outline-danger btn-sm rounded-pill px-3"
+                                @onclick="ResetCustomerPassword" disabled="@isResettingPassword">
+                            @if (isResettingPassword)
+                            {
+                                <span class="spinner-border spinner-border-sm me-1"></span>
+                            }
+                            Cấp lại mật khẩu
+                        </button>
+                    }
                     <button type="button" class="btn btn-dark btn-sm rounded-pill px-4" @onclick="SaveCustomer">Lưu Khách Hàng</button>
                 </div>
             </div>
@@ -311,6 +328,9 @@
     private string formEmail = "";
     private string formPhone = "";
     private string formPassword = "";
+    private string? resetPasswordMessage;
+    private bool resetPasswordSuccess;
+    private bool isResettingPassword;
 
     protected override async Task OnInitializedAsync()
     {
@@ -346,6 +366,7 @@
         formEmail = "";
         formPhone = "";
         formPassword = "";
+        resetPasswordMessage = null;
         showModal = true;
     }
 
@@ -357,7 +378,22 @@
         formEmail = u.Email;
         formPhone = u.Phone;
         formPassword = "";
+        resetPasswordMessage = null;
         showModal = true;
+    }
+
+    private async Task ResetCustomerPassword()
+    {
+        if (!isEditing || !AuthService.IsAdmin) return;
+        if (!await JSRuntime.InvokeAsync<bool>("confirm",
+                $"Cấp lại mật khẩu cho {formEmail}? Mật khẩu sẽ được đặt thành 68686868."))
+            return;
+
+        isResettingPassword = true;
+        var result = await UserService.ResetCustomerPasswordAsync(currentEditId);
+        isResettingPassword = false;
+        resetPasswordSuccess = result.Success;
+        resetPasswordMessage = result.Message;
     }
 
     private async Task SaveCustomer()

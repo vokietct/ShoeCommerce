@@ -7,3 +7,7 @@ window.addEventListener("error", function (event) {
         image.src = "/images/products/nike_air_force_1.png";
     }
 }, true);
+
+window.scrollToElement = function (id) {
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+};

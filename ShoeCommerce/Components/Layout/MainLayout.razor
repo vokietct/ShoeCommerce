@@ -140,10 +140,10 @@
                         Hệ thống phân phối giày thể thao, giày chạy bộ và giày thời trang chính hãng hàng đầu Việt Nam. Cam kết 100% chính hãng, đa dạng size màu và giao hàng nhanh toàn quốc.
                     </p>
                     <div class="d-flex gap-3 text-secondary fs-5 mt-3">
-                        <span class="text-secondary" title="Facebook"><i class="bi bi-facebook"></i></span>
-                        <span class="text-secondary" title="Instagram"><i class="bi bi-instagram"></i></span>
-                        <span class="text-secondary" title="TikTok"><i class="bi bi-tiktok"></i></span>
-                        <span class="text-secondary" title="YouTube"><i class="bi bi-youtube"></i></span>
+                        <a href="@FacebookUrl" target="_blank" rel="noopener noreferrer" aria-label="Facebook" title="Facebook" class="text-secondary text-decoration-none"><i class="bi bi-facebook"></i></a>
+                        <a href="@InstagramUrl" target="_blank" rel="noopener noreferrer" aria-label="Instagram" title="Instagram" class="text-secondary text-decoration-none"><i class="bi bi-instagram"></i></a>
+                        <a href="@TikTokUrl" target="_blank" rel="noopener noreferrer" aria-label="TikTok" title="TikTok" class="text-secondary text-decoration-none"><i class="bi bi-tiktok"></i></a>
+                        <a href="@YouTubeUrl" target="_blank" rel="noopener noreferrer" aria-label="YouTube" title="YouTube" class="text-secondary text-decoration-none"><i class="bi bi-youtube"></i></a>
                     </div>
                 </div>
 
@@ -170,26 +170,34 @@
 
                 <div class="col-lg-3 col-md-6">
                     <h6 class="fw-bold text-dark mb-3">Cửa hàng & Kho</h6>
-                    <p class="text-secondary small mb-2">
-                        <i class="bi bi-geo-alt-fill text-danger me-1"></i> 123 Nguyễn Trãi, Quận 1, TP. Hồ Chí Minh
+                    <p class="text-secondary small mb-2 text-break">
+                        <i class="bi bi-geo-alt-fill text-danger me-1"></i> 273 An Dương Vương, Phường Chợ Quán, TP. Hồ Chí Minh
+                    </p>
+                    <p class="text-secondary small mb-2 text-break">
+                        <i class="bi bi-envelope-fill text-primary me-1"></i> <a href="mailto:guidenanhminh@gmail.com" class="text-secondary">guidenanhminh@gmail.com</a>
                     </p>
                     <p class="text-secondary small mb-2">
-                        <i class="bi bi-envelope-fill text-primary me-1"></i> support@shoestore.vn
+                        <i class="bi bi-telephone-fill text-success me-1"></i> Hotline: <a href="tel:0706070600" class="text-secondary">0706070600</a>
                     </p>
                     <p class="text-secondary small mb-2">
-                        <i class="bi bi-telephone-fill text-success me-1"></i> Hotline: 1900 6868 (8:00 - 21:00)
+                        <i class="bi bi-clock-fill text-primary me-1"></i> Thời gian hoạt động: 8:00 - 21:00
                     </p>
                 </div>
             </div>
 
             <div class="border-top pt-3 text-center text-secondary small">
-                © @DateTime.Now.Year ShoeStore. Đồ án xây dựng Website Quản lý và Bán giày - Nhóm 11.
+                © 2026 ShoeStore.
             </div>
         </div>
     </footer>
 </div>
 
 @code {
+    private const string FacebookUrl = "https://www.sgu.edu.vn/";
+    private const string InstagramUrl = "https://www.sgu.edu.vn/";
+    private const string TikTokUrl = "https://www.sgu.edu.vn/";
+    private const string YouTubeUrl = "https://www.sgu.edu.vn/";
+
     private string searchQuery = "";
     private int cartItemCount = 0;
 

@@ -64,6 +64,39 @@ try
     var payments = new PaymentService(factory, employeeAccess);
     var secondOrders = new OrderService(factory, new AccessGuard(second));
 
+    var resetCustomer = NewAuth();
+    Check((await resetCustomer.RegisterCustomerAsync("Reset Customer", "reset@example.com", "0900000010", "test1234")).Success,
+        "Create customer for password-reset checks");
+    var resetCustomerId = resetCustomer.CurrentUser!.UserId;
+    await Forbidden(() => new UserService(factory, employeeAccess).ResetCustomerPasswordAsync(resetCustomerId),
+        "Employee cannot reset customer password");
+    await using (var db = factory.CreateDbContext())
+    {
+        var before = await db.Users.AsNoTracking().SingleAsync(u => u.UserId == resetCustomerId);
+        var result = await users.ResetCustomerPasswordAsync(resetCustomerId);
+        var after = await db.Users.AsNoTracking().SingleAsync(u => u.UserId == resetCustomerId);
+        Check(result.Success && before.Email == after.Email && before.FullName == after.FullName &&
+            before.Phone == after.Phone && before.RoleId == after.RoleId &&
+            after.PasswordHash != "68686868" && BCrypt.Net.BCrypt.Verify("68686868", after.PasswordHash),
+            "Admin reset hashes default password without changing customer details");
+    }
+    Check(!(await NewAuth().LoginAsync("reset@example.com", "test1234")).Success &&
+        (await NewAuth().LoginAsync("reset@example.com", "68686868")).Success,
+        "Customer can sign in only with reset password");
+
+    var passwordChangeCustomer = NewAuth();
+    Check((await passwordChangeCustomer.RegisterCustomerAsync("Password Change", "password-change@example.com", "0900000011", "test1234")).Success,
+        "Create customer for password-change checks");
+    Check(!(await passwordChangeCustomer.ChangePasswordAsync("incorrect", "newpassword123")).Success,
+        "Incorrect current password rejected");
+    Check(!(await passwordChangeCustomer.ChangePasswordAsync("test1234", "short")).Success,
+        "Password change enforces minimum length");
+    Check((await passwordChangeCustomer.ChangePasswordAsync("test1234", "newpassword123")).Success,
+        "Customer password change succeeds");
+    Check(!(await NewAuth().LoginAsync("password-change@example.com", "test1234")).Success &&
+        (await NewAuth().LoginAsync("password-change@example.com", "newpassword123")).Success,
+        "Changed password is hashed and used for subsequent login");
+
     Check(SessionSecurity.LoginDestination("/admin", customer.CurrentUser!) == "/", "Customer return URL cannot enter admin dashboard");
     Check(SessionSecurity.LoginDestination("/admin/statistics", employee.CurrentUser!) == "/admin/orders", "Employee return URL cannot enter admin-only area");
     Check(SessionSecurity.LoginDestination("/admin/orders", employee.CurrentUser!) == "/admin/orders", "Employee can return to an authorized operations page");
@@ -131,6 +164,8 @@ try
     var placed = await Place(orders, customerId, PaymentMethod.COD, "TEST500");
     Check(placed.Success, "Checkout succeeds");
     var order = (await orders.GetCustomerOrdersAsync(customerId)).Single(o => o.OrderCode == placed.OrderCode);
+    Check(order.OrderDetails.Single().Variant?.ProductId == created.ProductId.Value,
+        "Completed customer order exposes the exact product ID for inline review");
     Check(order.DiscountAmount == 300 && order.Payment!.Amount == 0 && order.OrderDetails.Single().UnitPrice == 100 && await Stock(lowId) == 3 && (await cart.GetCartAsync(customerId)).TotalQuantity == 0,
         "Checkout saves capped discount, price snapshot, payment and stock atomically");
     Check(!(await payments.ConfirmBankTransferPaymentAsync(order.Payment!.PaymentId, null, employee.CurrentUser!.UserId)).Success, "Transfer confirmation cannot mark COD as paid");
@@ -142,6 +177,10 @@ try
     Check(!(await orders.CancelOrderCustomerAsync(customerId, order.OrderId, "Too late")).Success, "Completed paid order cannot be cancelled");
     var reviews = new ReviewService(factory, customerAccess);
     Check((await reviews.AddReviewAsync(customerId, created.ProductId.Value, 5, "Good shoes")).Success, "Buyer of completed order can review");
+    var customerReview = (await reviews.GetCustomerReviewsAsync(customerId)).Single(r => r.ProductId == created.ProductId.Value);
+    Check((await reviews.UpdateReviewAsync(customerReview.ReviewId, customerId, 4, "Updated from customer orders")).Success &&
+        (await reviews.GetCustomerReviewsAsync(customerId)).Single(r => r.ProductId == created.ProductId.Value).Comment == "Updated from customer orders",
+        "Customer can update their existing product review");
     Check(!(await reviews.AddReviewAsync(customerId, created.ProductId.Value, 4, "Duplicate")).Success, "Duplicate review rejected");
 
     await cart.AddToCartAsync(customerId, lowId, 1);

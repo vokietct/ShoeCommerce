@@ -4,6 +4,7 @@
 @inject IReviewService ReviewService
 @inject IAuthService AuthService
 @inject NavigationManager Navigation
+@inject IJSRuntime JSRuntime
 
 <div class="container py-4">
     <!-- Breadcrumb -->
@@ -233,7 +234,7 @@
         </div>
 
         <!-- Details Tabs: Description & Reviews -->
-        <div class="bg-white rounded-4 border p-4 mb-5">
+        <div class="bg-white rounded-4 border p-4 mb-5" id="product-reviews">
             <ul class="nav nav-pills mb-4" id="pills-tab" role="tablist">
                 <li class="nav-item" role="presentation">
                     <button class="nav-link rounded-pill @(activeTab == "desc" ? "active bg-dark" : "text-dark")" @onclick="SetTabDesc">
@@ -270,14 +271,18 @@
                 else
                 {
                     <div class="p-2">
-                        <!-- Write Review Form if eligible -->
-                        @if (canReview)
+                        @if (canReview || currentCustomerReview != null)
                         {
                             <div class="bg-light p-4 rounded-3 border mb-4">
                                 <h6 class="fw-bold text-dark mb-2">
-                                    <i class="bi bi-pencil-square me-1"></i> Viết đánh giá cho sản phẩm này
+                                    <i class="bi bi-pencil-square me-1"></i>
+                                    @(currentCustomerReview == null ? "Viết đánh giá cho sản phẩm này" : "Chỉnh sửa đánh giá của bạn")
                                 </h6>
-                                <p class="text-secondary small mb-3">Bạn đã mua sản phẩm này trong đơn hàng hoàn tất. Hãy chia sẻ trải nghiệm của bạn nhé!</p>
+                                <p class="text-secondary small mb-3">
+                                    @(currentCustomerReview == null
+                                        ? "Bạn đã mua sản phẩm này trong đơn hàng hoàn tất. Hãy chia sẻ trải nghiệm của bạn nhé!"
+                                        : "Bạn đã đánh giá sản phẩm này. Hãy cập nhật số sao hoặc nhận xét nếu muốn.")
+                                </p>
 
                                 <div class="mb-3">
                                     <label class="form-label small fw-semibold">Chọn số sao đánh giá:</label>
@@ -308,7 +313,7 @@
                                     {
                                         <span class="spinner-border spinner-border-sm me-1"></span>
                                     }
-                                    Gửi Đánh Giá
+                                    @(currentCustomerReview == null ? "Gửi Đánh Giá" : "Cập Nhật Đánh Giá")
                                 </button>
                             </div>
                         }
@@ -360,6 +365,9 @@
     [Parameter]
     public int Id { get; set; }
 
+    [SupplyParameterFromQuery(Name = "tab")]
+    public string? Tab { get; set; }
+
     private Product? product;
     private bool isLoading = true;
 
@@ -376,6 +384,7 @@
     private string activeTab = "desc";
 
     private bool canReview = false;
+    private ProductReview? currentCustomerReview;
     private byte newReviewRating = 5;
     private string newReviewComment = "";
     private bool isSubmittingReview = false;
@@ -384,10 +393,22 @@
     private bool isAddingToCart = false;
     private string? feedbackMessage;
     private bool feedbackSuccess = false;
+    private bool shouldScrollToReviews;
 
     protected override async Task OnParametersSetAsync()
     {
+        activeTab = string.Equals(Tab, "reviews", StringComparison.OrdinalIgnoreCase) ? "reviews" : "desc";
+        shouldScrollToReviews = activeTab == "reviews";
         await LoadProduct();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (shouldScrollToReviews && !isLoading && product != null)
+        {
+            shouldScrollToReviews = false;
+            await JSRuntime.InvokeVoidAsync("scrollToElement", "product-reviews");
+        }
     }
 
     private async Task LoadProduct()
@@ -429,13 +450,24 @@
 
             averageRating = product.Reviews.Any() ? product.Reviews.Average(r => (double)r.Rating) : 0.0;
 
+            canReview = false;
+            currentCustomerReview = null;
+            newReviewRating = 5;
+            newReviewComment = "";
+
             if (AuthService.IsAuthenticated && AuthService.IsCustomer && AuthService.CurrentUser != null)
             {
-                canReview = await ReviewService.CanCustomerReviewProductAsync(AuthService.CurrentUser.UserId, Id);
-            }
-            else
-            {
-                canReview = false;
+                currentCustomerReview = product.Reviews.FirstOrDefault(
+                    review => review.CustomerId == AuthService.CurrentUser.UserId);
+                if (currentCustomerReview != null)
+                {
+                    newReviewRating = currentCustomerReview.Rating;
+                    newReviewComment = currentCustomerReview.Comment;
+                }
+                else
+                {
+                    canReview = await ReviewService.CanCustomerReviewProductAsync(AuthService.CurrentUser.UserId, Id);
+                }
             }
         }
 
@@ -543,14 +575,14 @@
         }
 
         isSubmittingReview = true;
-        var res = await ReviewService.AddReviewAsync(AuthService.CurrentUser.UserId, Id, newReviewRating, newReviewComment);
+        var res = currentCustomerReview == null
+            ? await ReviewService.AddReviewAsync(AuthService.CurrentUser.UserId, Id, newReviewRating, newReviewComment)
+            : await ReviewService.UpdateReviewAsync(currentCustomerReview.ReviewId, AuthService.CurrentUser.UserId, newReviewRating, newReviewComment);
         isSubmittingReview = false;
 
         if (res.Success)
         {
-            reviewFeedbackMessage = null;
-            newReviewComment = "";
-            canReview = false;
+            reviewFeedbackMessage = res.Message;
             await LoadProduct();
             activeTab = "reviews";
         }

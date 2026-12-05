@@ -8,6 +8,7 @@ namespace ShoeCommerce.Services;
 
 public class UserService : IUserService
 {
+    private const string CustomerDefaultPassword = "68686868";
     private readonly IDbContextFactory<ShoeStoreDbContext> _contextFactory;
     private readonly AccessGuard _access;
 
@@ -274,6 +275,20 @@ public class UserService : IUserService
 
         await context.SaveChangesAsync();
         return (true, "Cập nhật thông tin khách hàng thành công!");
+    }
+
+    public async Task<(bool Success, string Message)> ResetCustomerPasswordAsync(int customerId)
+    {
+        await _access.AdminAsync();
+        await using var context = await _contextFactory.CreateDbContextAsync();
+        var user = await context.Users.FirstOrDefaultAsync(u => u.UserId == customerId && u.RoleId == 3);
+        if (user == null)
+            return (false, "Không tìm thấy tài khoản khách hàng.");
+
+        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(CustomerDefaultPassword);
+        user.UpdatedAt = DateTime.Now;
+        await context.SaveChangesAsync();
+        return (true, $"Đã cấp lại mật khẩu. Mật khẩu mặc định: {CustomerDefaultPassword}.");
     }
 
     public async Task<(bool Success, string Message)> DeleteCustomerAsync(int customerId)

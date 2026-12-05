@@ -2,6 +2,7 @@
 @page "/orders"
 @inject IOrderService OrderService
 @inject IAuthService AuthService
+@inject IReviewService ReviewService
 @inject NavigationManager Navigation
 
 <div class="container py-4">
@@ -62,12 +63,72 @@
                     <div class="d-flex flex-column gap-2 mb-3">
                         @foreach (var detail in o.OrderDetails)
                         {
+                            var reviewProductId = detail.Variant?.ProductId;
+                            var reviewDraft = reviewProductId.HasValue ? GetReviewDraft(reviewProductId.Value) : null;
                             <div class="d-flex justify-content-between align-items-center small">
-                                <div>
-                                    <span class="fw-semibold text-dark">@detail.ProductNameSnapshot</span>
-                                    <span class="text-secondary ms-2">(Size: @detail.SizeSnapshot, Màu: @detail.ColorSnapshot x @detail.Quantity)</span>
+                                <div class="me-3 flex-grow-1">
+                                    <div>
+                                        <span class="fw-semibold text-dark">@detail.ProductNameSnapshot</span>
+                                        <span class="text-secondary ms-2">(Size: @detail.SizeSnapshot, Màu: @detail.ColorSnapshot x @detail.Quantity)</span>
+                                    </div>
+                                    @if (o.OrderStatus == OrderStatus.Completed && reviewProductId.HasValue && reviewDraft != null)
+                                    {
+                                        @if (!reviewDraft.IsEditing)
+                                        {
+                                            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill mt-2"
+                                                    @onclick="() => OpenReview(reviewProductId.Value)">
+                                                <i class="bi bi-star me-1"></i>
+                                                @(reviewDraft.ExistingReview == null ? "Đánh giá" : "Sửa đánh giá")
+                                            </button>
+                                        }
+                                        else
+                                        {
+                                            <div class="bg-light border rounded-3 p-3 mt-2" @key="reviewProductId.Value">
+                                                <div class="small fw-semibold mb-2">Đánh giá @detail.ProductNameSnapshot</div>
+                                                <div class="d-flex align-items-center gap-2 mb-3">
+                                                    @for (byte star = 1; star <= 5; star++)
+                                                    {
+                                                        var selectedStar = star;
+                                                        <button type="button"
+                                                                class="btn btn-sm @(reviewDraft.Rating >= selectedStar ? "btn-warning" : "btn-outline-secondary") rounded-circle"
+                                                                style="width: 34px; height: 34px;"
+                                                                aria-label="@($"{selectedStar} sao")"
+                                                                @onclick="() => reviewDraft.Rating = selectedStar">
+                                                            <i class="bi bi-star-fill"></i>
+                                                        </button>
+                                                    }
+                                                    <span class="small text-warning fw-semibold">@reviewDraft.Rating / 5 sao</span>
+                                                </div>
+                                                <textarea class="form-control form-control-sm mb-2" rows="3"
+                                                          placeholder="Chia sẻ trải nghiệm của bạn về sản phẩm..."
+                                                          @bind="reviewDraft.Comment"></textarea>
+                                                <div class="d-flex gap-2">
+                                                    <button type="button" class="btn btn-sm btn-dark rounded-pill px-3"
+                                                            disabled="@reviewDraft.IsSaving"
+                                                            @onclick="() => SaveReview(reviewProductId.Value)">
+                                                        @if (reviewDraft.IsSaving)
+                                                        {
+                                                            <span class="spinner-border spinner-border-sm me-1"></span>
+                                                        }
+                                                        @(reviewDraft.ExistingReview == null ? "Gửi đánh giá" : "Cập nhật đánh giá")
+                                                    </button>
+                                                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3"
+                                                            disabled="@reviewDraft.IsSaving"
+                                                            @onclick="() => reviewDraft.IsEditing = false">
+                                                        Hủy
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(reviewDraft.FeedbackMessage))
+                                        {
+                                            <div class="small mt-2 @(reviewDraft.FeedbackSuccess ? "text-success" : "text-danger")">
+                                                @reviewDraft.FeedbackMessage
+                                            </div>
+                                        }
+                                    }
                                 </div>
-                                <div class="fw-semibold">
+                                <div class="fw-semibold text-nowrap">
                                     @((detail.Quantity * detail.UnitPrice).ToString("N0")) ₫
                                 </div>
                             </div>
@@ -97,6 +158,7 @@
 @code {
     private List<Order>? orders;
     private bool isLoading = true;
+    private readonly Dictionary<int, ReviewDraft> reviewDrafts = new();
 
     protected override async Task OnInitializedAsync()
     {
@@ -104,8 +166,74 @@
         {
             isLoading = true;
             orders = await OrderService.GetCustomerOrdersAsync(AuthService.CurrentUser.UserId);
+            var customerReviews = await ReviewService.GetCustomerReviewsAsync(AuthService.CurrentUser.UserId);
+            foreach (var review in customerReviews)
+            {
+                reviewDrafts[review.ProductId] = new ReviewDraft
+                {
+                    ExistingReview = review,
+                    Rating = review.Rating,
+                    Comment = review.Comment
+                };
+            }
             isLoading = false;
         }
+    }
+
+    private ReviewDraft GetReviewDraft(int productId)
+    {
+        if (!reviewDrafts.TryGetValue(productId, out var draft))
+        {
+            draft = new ReviewDraft();
+            reviewDrafts.Add(productId, draft);
+        }
+
+        return draft;
+    }
+
+    private void OpenReview(int productId)
+    {
+        var draft = GetReviewDraft(productId);
+        draft.Rating = draft.ExistingReview?.Rating ?? 5;
+        draft.Comment = draft.ExistingReview?.Comment ?? "";
+        draft.FeedbackMessage = null;
+        draft.IsEditing = true;
+    }
+
+    private async Task SaveReview(int productId)
+    {
+        if (!AuthService.IsAuthenticated || !AuthService.IsCustomer || AuthService.CurrentUser == null)
+        {
+            Navigation.NavigateTo("/login?returnUrl=/orders", forceLoad: true);
+            return;
+        }
+
+        var draft = GetReviewDraft(productId);
+        draft.IsSaving = true;
+        var result = draft.ExistingReview == null
+            ? await ReviewService.AddReviewAsync(AuthService.CurrentUser.UserId, productId, draft.Rating, draft.Comment)
+            : await ReviewService.UpdateReviewAsync(draft.ExistingReview.ReviewId, AuthService.CurrentUser.UserId, draft.Rating, draft.Comment);
+        draft.IsSaving = false;
+        draft.FeedbackSuccess = result.Success;
+        draft.FeedbackMessage = result.Message;
+
+        if (result.Success)
+        {
+            var updatedReviews = await ReviewService.GetCustomerReviewsAsync(AuthService.CurrentUser.UserId);
+            draft.ExistingReview = updatedReviews.FirstOrDefault(review => review.ProductId == productId);
+            draft.IsEditing = false;
+        }
+    }
+
+    private sealed class ReviewDraft
+    {
+        public ReviewViewDto? ExistingReview { get; set; }
+        public byte Rating { get; set; } = 5;
+        public string Comment { get; set; } = "";
+        public string? FeedbackMessage { get; set; }
+        public bool FeedbackSuccess { get; set; }
+        public bool IsEditing { get; set; }
+        public bool IsSaving { get; set; }
     }
 
     private RenderFragment GetStatusBadge(OrderStatus status) => builder =>
