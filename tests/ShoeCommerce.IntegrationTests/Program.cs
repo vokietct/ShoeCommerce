@@ -8,7 +8,7 @@ using ShoeCommerce.Services;
 // Uses the real MySQL schema, including generated columns, checks and unique indexes.
 // A fresh random database is created and only that database is removed afterwards.
 var server = new MySqlConnectionStringBuilder(Environment.GetEnvironmentVariable("SHOE_TEST_MYSQL")
-    ?? "Server=127.0.0.1;Port=3307;User ID=root;SSL Mode=Disabled;") { Database = "" };
+    ?? "Server=127.0.0.1;Port=3306;User ID=root;SSL Mode=Disabled;") { Database = "" };
 var database = "shoestore_test_" + Guid.NewGuid().ToString("N");
 await using var connection = new MySqlConnection(server.ConnectionString);
 await connection.OpenAsync();
@@ -35,12 +35,17 @@ try
             "Demo data includes visible out-of-stock variants");
     }
     var admin = NewAuth();
-    Check((await admin.AdminLoginAsync("admin@shoestore.vn", "admin123")).Success, "Admin login");
+    Check((await admin.LoginAsync("admin@shoestore.vn", "admin123")).Success && admin.IsAdmin, "Unified login loads Admin role from database");
     var employee = NewAuth();
-    Check((await employee.AdminLoginAsync("linh@shoestore.com", "employee123")).Success, "Employee login");
+    Check((await employee.LoginAsync("linh@shoestore.com", "employee123")).Success && employee.IsEmployee, "Unified login loads Employee role from database");
+    Check(!(await NewAuth().LoginAsync("admin@shoestore.vn", "incorrect")).Success, "Incorrect password rejected");
+    Check(!(await NewAuth().LoginAsync("missing@example.com", "incorrect")).Success, "Unknown account rejected");
     var customer = NewAuth();
     Check((await customer.RegisterCustomerAsync("Test Customer", "test@example.com", "0900000001", "test1234")).Success,
         "Registration creates user, customer and cart");
+    var customerLogin = NewAuth();
+    Check((await customerLogin.LoginAsync("test@example.com", "test1234")).Success && customerLogin.IsCustomer,
+        "Unified login loads Customer role from database");
     var second = NewAuth();
     Check((await second.RegisterCustomerAsync("Second Customer", "second@example.com", "0900000002", "test1234")).Success, "Second customer registration");
     var customerId = customer.CurrentUser!.UserId;
@@ -59,15 +64,19 @@ try
     var payments = new PaymentService(factory, employeeAccess);
     var secondOrders = new OrderService(factory, new AccessGuard(second));
 
-    Check(!(await NewAuth().CustomerLoginAsync("admin@shoestore.vn", "admin123")).Success, "Customer portal rejects internal accounts");
-    Check(!(await NewAuth().AdminLoginAsync("test@example.com", "test1234")).Success, "Admin portal rejects customers");
-    await Denied(() => new ProductService(factory, employeeAccess).CreateProductAsync(new()), "Employee cannot create products");
+    Check(SessionSecurity.LoginDestination("/admin", customer.CurrentUser!) == "/", "Customer return URL cannot enter admin dashboard");
+    Check(SessionSecurity.LoginDestination("/admin/statistics", employee.CurrentUser!) == "/admin/orders", "Employee return URL cannot enter admin-only area");
+    Check(SessionSecurity.LoginDestination("/admin/orders", employee.CurrentUser!) == "/admin/orders", "Employee can return to an authorized operations page");
+    Check(SessionSecurity.LoginDestination("/orders", admin.CurrentUser!) == "/admin", "Admin return URL cannot enter customer-only page");
+    await Forbidden(() => new ProductService(factory, employeeAccess).CreateProductAsync(new()), "Employee receives forbidden on Admin-only service");
+    await Forbidden(() => new ProductService(factory, customerAccess).CreateProductAsync(new()), "Customer receives forbidden on Admin-only service");
     await Denied(() => new InventoryService(factory, employeeAccess).GetStockDocumentsAsync(), "Employee cannot access warehouse documents");
     await Denied(() => orders.GetCustomerOrdersAsync(secondId), "Customer cannot read another customer's orders");
     await Denied(() => cart.GetCartAsync(secondId), "Customer cannot read another customer's cart");
     await Denied(() => addresses.AddAddressAsync(secondId, "Other", "0900000000", "Private", false), "Customer cannot edit another address book");
     await Denied(() => new UserService(factory, employeeAccess).AddAddressAsync(customerId, "Other", "0900000000", "Private", false), "Employee cannot edit customer addresses");
-    await Denied(() => new ProductService(factory, new AccessGuard(NewAuth())).GetAdminProductsAsync(), "Anonymous service access denied");
+    await Unauthenticated(() => new ProductService(factory, new AccessGuard(NewAuth())).GetAdminProductsAsync(),
+        "Anonymous access requires authentication");
 
     var a1 = await addresses.AddAddressAsync(customerId, "First", "0900000000", "Address A", false);
     var a2 = await addresses.AddAddressAsync(customerId, "Second", "0900000000", "Address B", true);
@@ -174,6 +183,7 @@ try
         account!.IsActive = false;
         await db.SaveChangesAsync();
         Check(!await restored.ValidateSessionAsync(), "Locked account invalidates an existing session");
+        Check(!(await NewAuth().LoginAsync("test@example.com", "test1234")).Success, "Locked account cannot sign in");
     }
     Check(SessionSecurity.LocalReturnUrl("https://example.com") == "/" && SessionSecurity.LocalReturnUrl("//example.com") == "/" &&
         SessionSecurity.LocalReturnUrl("/\\example.com") == "/" && SessionSecurity.LocalReturnUrl("/orders") == "/orders", "Return URL only permits local paths");
@@ -198,6 +208,22 @@ async Task Denied(Func<Task> action, string name)
     try { await action(); }
     catch (UnauthorizedAccessException) { Check(true, name); return; }
     throw new Exception("FAIL (access was allowed): " + name);
+}
+async Task Forbidden(Func<Task> action, string name)
+{
+    try { await action(); }
+    catch (ForbiddenAccessException) { Check(true, name); return; }
+    throw new Exception("FAIL (access was allowed): " + name);
+}
+async Task Unauthenticated(Func<Task> action, string name)
+{
+    try { await action(); }
+    catch (UnauthorizedAccessException ex) when (ex.GetType() == typeof(UnauthorizedAccessException))
+    {
+        Check(true, name);
+        return;
+    }
+    throw new Exception("FAIL (access was allowed or misclassified): " + name);
 }
 async Task<int> Stock(int id)
 {

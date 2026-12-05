@@ -28,7 +28,7 @@ public class AuthService : IAuthService
 
     public event Action? OnAuthStateChanged;
 
-    public async Task<(bool Success, string Message)> CustomerLoginAsync(string email, string password)
+    public async Task<(bool Success, string Message)> LoginAsync(string email, string password)
     {
         if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
             return (false, "Vui lòng nhập đầy đủ email và mật khẩu.");
@@ -44,38 +44,13 @@ public class AuthService : IAuthService
         if (!user.IsActive)
             return (false, "Tài khoản của bạn đã bị khóa. Vui lòng liên hệ hỗ trợ.");
 
-        if (user.RoleId != 3) // Khách hàng
-            return (false, "Tài khoản này là tài khoản nội bộ, vui lòng đăng nhập tại trang quản trị.");
+        if (user.Role == null || user.RoleId is not (1 or 2 or 3))
+            return (false, "Tài khoản không có vai trò hợp lệ.");
 
-        _currentUser = new UserSession(user.UserId, user.Email, user.FullName, user.Phone, user.RoleId, user.Role?.RoleName ?? "Customer");
+        _currentUser = new UserSession(user.UserId, user.Email, user.FullName, user.Phone, user.RoleId, user.Role.RoleName);
         _sessionStamp = SessionSecurity.Stamp(user.PasswordHash);
         OnAuthStateChanged?.Invoke();
         return (true, "Đăng nhập thành công!");
-    }
-
-    public async Task<(bool Success, string Message)> AdminLoginAsync(string email, string password)
-    {
-        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
-            return (false, "Vui lòng nhập đầy đủ email và mật khẩu.");
-
-        await using var context = await _contextFactory.CreateDbContextAsync();
-        var user = await context.Users
-            .Include(u => u.Role)
-            .FirstOrDefaultAsync(u => u.Email.ToLower() == email.Trim().ToLower());
-
-        if (user == null || !BCrypt.Net.BCrypt.Verify(password, user.PasswordHash))
-            return (false, "Email hoặc mật khẩu quản trị không chính xác.");
-
-        if (!user.IsActive)
-            return (false, "Tài khoản quản trị đã bị khóa.");
-
-        if (user.RoleId != 1 && user.RoleId != 2) // Phải là Quản lý hoặc Nhân viên
-            return (false, "Tài khoản không có quyền truy cập trang quản trị.");
-
-        _currentUser = new UserSession(user.UserId, user.Email, user.FullName, user.Phone, user.RoleId, user.Role?.RoleName ?? "Admin");
-        _sessionStamp = SessionSecurity.Stamp(user.PasswordHash);
-        OnAuthStateChanged?.Invoke();
-        return (true, "Đăng nhập quản trị thành công!");
     }
 
     public async Task<(bool Success, string Message)> RegisterCustomerAsync(string fullName, string email, string phone, string password)
@@ -143,6 +118,7 @@ public class AuthService : IAuthService
     public Task LogoutAsync()
     {
         _currentUser = null;
+        _sessionStamp = null;
         OnAuthStateChanged?.Invoke();
         return Task.CompletedTask;
     }
@@ -157,6 +133,8 @@ public class AuthService : IAuthService
             SessionSecurity.Stamp(user.PasswordHash) != _sessionStamp)
         {
             _currentUser = null;
+            _sessionStamp = null;
+            OnAuthStateChanged?.Invoke();
             return false;
         }
         _currentUser = session with { FullName = user.FullName, Phone = user.Phone };

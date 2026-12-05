@@ -15,8 +15,7 @@ public interface IAuthService
 
     event Action? OnAuthStateChanged;
 
-    Task<(bool Success, string Message)> CustomerLoginAsync(string email, string password);
-    Task<(bool Success, string Message)> AdminLoginAsync(string email, string password);
+    Task<(bool Success, string Message)> LoginAsync(string email, string password);
     Task<(bool Success, string Message)> RegisterCustomerAsync(string fullName, string email, string phone, string password);
     Task LogoutAsync();
     Task<bool> ValidateSessionAsync();

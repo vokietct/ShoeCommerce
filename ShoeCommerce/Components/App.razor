@@ -35,8 +35,7 @@
     private HttpContext HttpContext { get; set; } = default!;
 
     private IComponentRenderMode? PageRenderMode =>
-        HttpContext.Request.Path.StartsWithSegments("/login") ||
-        HttpContext.Request.Path.StartsWithSegments("/admin/login")
+        HttpContext.Request.Path.StartsWithSegments("/login")
             ? null
             : InteractiveServer;
 }

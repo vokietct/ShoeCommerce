@@ -8,7 +8,7 @@
     {
         var path = "/" + Navigation.ToBaseRelativePath(Navigation.Uri);
         var target = Auth.IsAuthenticated ? "/access-denied" :
-            (path.StartsWith("/admin") ? "/admin/login" : "/login") + "?returnUrl=" + Uri.EscapeDataString(path);
+            "/login?returnUrl=" + Uri.EscapeDataString(SessionSecurity.LocalReturnUrl(path));
         Navigation.NavigateTo(target, forceLoad: true);
     }
 }

@@ -7,6 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../ShoeCommerce/ShoeCommerce.csproj" />
-    <None Include="../../ShoeCommerce/data/DB.txt" Link="schema.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../ShoeCommerce/data/shoestore_db.sql" Link="schema.sql" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

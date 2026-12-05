@@ -19,8 +19,8 @@ if (!base || !/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(base))
     await page.goto(base + path, { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(900); // allow the server circuit to attach to prerendered controls
   }
-  async function login(email, password, admin = false) {
-    await open(admin ? '/admin/login' : '/login');
+  async function login(email, password) {
+    await open('/login');
     await page.locator('[name=email]').fill(email);
     await page.locator('[name=password]').fill(password);
     await Promise.all([page.waitForURL(u => !u.pathname.endsWith('/login')), page.locator('form[action="/account/login"] button').click()]);
@@ -36,7 +36,7 @@ if (!base || !/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(base))
     await open('/');
     check(await page.locator('.product-card').count() > 0, 'Storefront loads products from MySQL');
     await open('/admin/orders');
-    check(new URL(page.url()).pathname === '/admin/login', 'Anonymous admin route redirects to internal login');
+    check(new URL(page.url()).pathname === '/login', 'Anonymous admin route redirects to shared login');
     await open('/register');
     const email = `browser-${Date.now()}@example.com`;
     await page.locator('[name=fullName]').fill('Browser Customer');
@@ -85,13 +85,15 @@ if (!base || !/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(base))
     await page.getByRole('heading', { name: 'Không tìm thấy mã đơn hàng' }).waitFor();
     check((await page.locator('body').innerText()).includes('Không tìm thấy mã đơn hàng'), 'Another customer cannot view success details');
     await logout();
-    await login('linh@shoestore.com', 'employee123', true);
+    await login('linh@shoestore.com', 'employee123');
     await open('/admin/products');
     check((await page.locator('body').innerText()).includes('Nike Air Force'), 'Employee can look up products');
+    await open('/admin');
+    check(new URL(page.url()).pathname === '/access-denied', 'Employee cannot access Admin dashboard');
     await open('/admin/employees');
     check(new URL(page.url()).pathname === '/access-denied', 'Employee cannot visit admin-only pages directly');
     await logout();
-    await login('admin@shoestore.vn', 'admin123', true);
+    await login('admin@shoestore.vn', 'admin123');
     const routes = ['/admin', '/admin/products', '/admin/categories-brands', '/admin/inventory', '/admin/stock-documents',
       '/admin/suppliers', '/admin/customers', '/admin/promotions', '/admin/reviews', '/admin/employees', '/admin/orders', '/admin/payments', '/admin/statistics'];
     for (const route of routes) {

@@ -49,8 +49,24 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.Events.OnValidatePrincipal = SessionSecurity.ValidateCookieAsync;
         options.Events.OnRedirectToLogin = ctx =>
         {
-            var login = ctx.Request.Path.StartsWithSegments("/admin") ? "/admin/login" : "/login";
-            ctx.Response.Redirect($"{login}?returnUrl={Uri.EscapeDataString(ctx.Request.Path + ctx.Request.QueryString)}");
+            if (ctx.Request.Path.StartsWithSegments("/api"))
+            {
+                ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                return ctx.Response.WriteAsJsonAsync(new { error = "Unauthorized" });
+            }
+
+            ctx.Response.Redirect($"/login?returnUrl={Uri.EscapeDataString(ctx.Request.Path + ctx.Request.QueryString)}");
+            return Task.CompletedTask;
+        };
+        options.Events.OnRedirectToAccessDenied = ctx =>
+        {
+            if (ctx.Request.Path.StartsWithSegments("/api"))
+            {
+                ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+                return ctx.Response.WriteAsJsonAsync(new { error = "Forbidden" });
+            }
+
+            ctx.Response.Redirect("/access-denied");
             return Task.CompletedTask;
         };
     });

@@ -5,26 +5,31 @@ public sealed class AccessGuard(IAuthService auth)
     public async Task AdminAsync(int? actorId = null)
     {
         await ActiveAsync();
-        if (!auth.IsAdmin || (actorId.HasValue && actorId != auth.CurrentUser!.UserId)) Denied();
+        if (!auth.IsAdmin || (actorId.HasValue && actorId != auth.CurrentUser!.UserId)) Forbidden();
     }
 
     public async Task StaffAsync(int? actorId = null)
     {
         await ActiveAsync();
-        if (!auth.IsAdminOrEmployee || (actorId.HasValue && actorId != auth.CurrentUser!.UserId)) Denied();
+        if (!auth.IsAdminOrEmployee || (actorId.HasValue && actorId != auth.CurrentUser!.UserId)) Forbidden();
     }
 
     public async Task CustomerAsync(int customerId, bool allowAdmin = false, bool allowStaff = false)
     {
         await ActiveAsync();
         if ((allowAdmin && auth.IsAdmin) || (allowStaff && auth.IsAdminOrEmployee)) return;
-        if (!auth.IsCustomer || auth.CurrentUser!.UserId != customerId) Denied();
+        if (!auth.IsCustomer || auth.CurrentUser!.UserId != customerId) Forbidden();
     }
 
     private async Task ActiveAsync()
     {
-        if (!await auth.ValidateSessionAsync()) Denied();
+        if (!auth.IsAuthenticated || !await auth.ValidateSessionAsync()) Unauthenticated();
     }
 
-    private static void Denied() => throw new UnauthorizedAccessException("Bạn không có quyền thực hiện thao tác này hoặc phiên đăng nhập đã hết hạn.");
+    private static void Unauthenticated() => throw new UnauthorizedAccessException("Bạn cần đăng nhập để thực hiện thao tác này.");
+    private static void Forbidden() => throw new ForbiddenAccessException("Bạn không có quyền thực hiện thao tác này.");
+}
+
+public sealed class ForbiddenAccessException(string message) : UnauthorizedAccessException(message)
+{
 }

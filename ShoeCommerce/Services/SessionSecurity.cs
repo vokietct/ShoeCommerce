@@ -18,6 +18,41 @@ public static class SessionSecurity
     public const string PhoneClaim = "shoestore:phone";
     public static string Stamp(string hash) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(hash)));
     public static string RoleName(int id) => id switch { 1 => "Admin", 2 => "Employee", 3 => "Customer", _ => "" };
+    public static string DefaultDestination(UserSession user) =>
+        user.RoleId switch { 1 => "/admin", 2 => "/admin/orders", _ => "/" };
+
+    public static string LoginDestination(string? returnUrl, UserSession user)
+    {
+        var fallback = DefaultDestination(user);
+        if (string.IsNullOrWhiteSpace(returnUrl)) return fallback;
+
+        var target = LocalReturnUrl(returnUrl, fallback);
+        var path = target.Split('?', '#')[0];
+        if (path is "/login" or "/register")
+        {
+            return fallback;
+        }
+        if (path == "/admin" || path.StartsWith("/admin/", StringComparison.Ordinal))
+        {
+            if (user.RoleId == 3 || (user.RoleId == 2 && !EmployeeCanAccess(path))) return fallback;
+        }
+        else if (IsCustomerRoute(path) && user.RoleId != 3)
+        {
+            return fallback;
+        }
+
+        return target;
+    }
+
+    private static bool EmployeeCanAccess(string path) =>
+        path is "/admin/orders" or "/admin/payments" or "/admin/products" or "/admin/inventory" or "/admin/customers" ||
+        path.StartsWith("/admin/orders/", StringComparison.Ordinal) ||
+        path.StartsWith("/admin/products/", StringComparison.Ordinal) && path.EndsWith("/variants", StringComparison.Ordinal);
+
+    private static bool IsCustomerRoute(string path) =>
+        path is "/checkout" or "/orders" or "/addresses" or "/profile" or "/my-reviews" ||
+        path.StartsWith("/order/", StringComparison.Ordinal) ||
+        path.StartsWith("/order-success/", StringComparison.Ordinal);
 
     public static ClaimsPrincipal Principal(User user) => new(new ClaimsIdentity(new[]
     {
@@ -87,21 +122,20 @@ public static class SessionSecurity
                     ? await http.Request.ReadFormAsync()
                     : null;
                 LogAntiforgeryValidationFailure(http, invalidForm, ex);
-                var isAdminLogin = invalidForm != null && invalidForm["portal"] == "admin";
                 var returnUrl = invalidForm == null ? null : invalidForm["returnUrl"].ToString();
-                var invalidTarget = LocalReturnUrl(returnUrl, isAdminLogin ? "/admin" : "/");
-                return Results.LocalRedirect($"{(isAdminLogin ? "/admin/login" : "/login")}?formError=invalid&returnUrl={Uri.EscapeDataString(invalidTarget)}");
+                var invalidTarget = LocalReturnUrl(returnUrl);
+                return Results.LocalRedirect($"/login?formError=invalid&returnUrl={Uri.EscapeDataString(invalidTarget)}");
             }
             var form = await http.Request.ReadFormAsync();
-            var admin = form["portal"] == "admin";
-            var result = admin
-                ? await auth.AdminLoginAsync(form["email"].ToString(), form["password"].ToString())
-                : await auth.CustomerLoginAsync(form["email"].ToString(), form["password"].ToString());
-            var target = LocalReturnUrl(form["returnUrl"], admin ? "/admin" : "/");
+            var result = await auth.LoginAsync(form["email"].ToString(), form["password"].ToString());
             if (!result.Success)
-                return Results.LocalRedirect($"{(admin ? "/admin/login" : "/login")}?error={Uri.EscapeDataString(result.Message)}&returnUrl={Uri.EscapeDataString(target)}");
+            {
+                var target = LocalReturnUrl(form["returnUrl"]);
+                return Results.LocalRedirect($"/login?error={Uri.EscapeDataString(result.Message)}&returnUrl={Uri.EscapeDataString(target)}");
+            }
             await SignInAsync(http, factory, auth.CurrentUser!.UserId);
-            return Results.LocalRedirect(target);
+            var destination = LoginDestination(form["returnUrl"], auth.CurrentUser!);
+            return Results.LocalRedirect(destination);
         }).RequireRateLimiting("account");
 
         app.MapPost("/account/register", async (HttpContext http, IAntiforgery antiforgery, IAuthService auth,
@@ -126,10 +160,10 @@ public static class SessionSecurity
                 ? (Success: false, Message: "Xác nhận mật khẩu không trùng khớp.")
                 : await auth.RegisterCustomerAsync(form["fullName"].ToString(), form["email"].ToString(),
                     form["phone"].ToString(), form["password"].ToString());
-            var target = LocalReturnUrl(form["returnUrl"]);
             if (!result.Success)
-                return Results.LocalRedirect($"/register?error={Uri.EscapeDataString(result.Message)}&returnUrl={Uri.EscapeDataString(target)}");
+                return Results.LocalRedirect($"/register?error={Uri.EscapeDataString(result.Message)}&returnUrl={Uri.EscapeDataString(LocalReturnUrl(form["returnUrl"]))}");
             await SignInAsync(http, factory, auth.CurrentUser!.UserId);
+            var target = LoginDestination(form["returnUrl"], auth.CurrentUser!);
             return Results.LocalRedirect(target);
         }).RequireRateLimiting("account");
 

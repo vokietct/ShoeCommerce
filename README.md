@@ -11,7 +11,7 @@ ae dùng vscode để mở project thì mở vào trong thư mục ShoeCommerce 
 dotnet run --project ShoeCommerce --launch-profile http
 ```
 
-Cửa hàng: http://localhost:5220 - Trang quản trị: http://localhost:5220/admin/login
+Cửa hàng: http://localhost:5220 - Đăng nhập cho mọi vai trò: http://localhost:5220/login
 
 Tài khoản demo (khi `Database:SeedDemoData` = true):
 

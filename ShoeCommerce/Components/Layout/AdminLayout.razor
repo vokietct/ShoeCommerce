@@ -125,13 +125,7 @@
             }
             else if (AuthService.IsEmployee)
             {
-                <li class="menu-category">Không gian làm việc</li>
-                <li class="sidebar-item">
-                    <NavLink href="/admin" Match="NavLinkMatch.All">
-                        <i class="bi bi-laptop"></i>
-                        <span>Bàn làm việc</span>
-                    </NavLink>
-                </li>
+                <li class="menu-category">Nghiệp vụ</li>
                 <li class="sidebar-item">
                     <NavLink href="/admin/orders">
                         <i class="bi bi-bag-check-fill"></i>
@@ -220,7 +214,10 @@
         // Kiểm tra xem đã đăng nhập và có quyền Admin/Employee chưa
         if (!AuthService.IsAuthenticated || !AuthService.IsAdminOrEmployee)
         {
-            Navigation.NavigateTo("/admin/login", forceLoad: true);
+            var destination = AuthService.IsAuthenticated
+                ? "/access-denied"
+                : "/login?returnUrl=%2Fadmin%2Forders";
+            Navigation.NavigateTo(destination, forceLoad: true);
         }
     }
 
