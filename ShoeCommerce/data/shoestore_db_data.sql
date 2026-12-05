@@ -19,6 +19,11 @@ SET time_zone = "+00:00";
 
 --
 -- Cơ sở dữ liệu: `shoestore_db`
+CREATE DATABASE IF NOT EXISTS shoestore_db
+    CHARACTER SET utf8mb4
+    COLLATE utf8mb4_unicode_ci;
+
+USE shoestore_db;
 --
 
 -- --------------------------------------------------------
